@@ -108,6 +108,7 @@ function render(){
   const who=S.residents.find(r=>r.id===t.assignee);
   return '<div class="task" onclick="taskDetail(\\''+t.id+'\\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
   +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
+  +(t.resultImage?'<img src="'+t.resultImage+'" style="width:100%;border-radius:10px;margin:6px 0"><a href="'+t.resultImage+'" download="'+t.id+'.jpg" onclick="event.stopPropagation()" style="display:inline-block;background:#2e7d46;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:4px 0">下載成果圖</a>':'')
   +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
   +'<button onclick="event.stopPropagation();delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
  document.getElementById('log').innerHTML=S.log.slice().reverse().slice(0,60).map(l=>'<div><span class="tag">'+l.action+'</span> '+l.who+' → '+l.target+' '+(l.detail||'')+'<br><small style="color:#9db8a4">'+new Date(l.time).toLocaleString('zh-TW')+'</small></div>').join('');
@@ -115,6 +116,7 @@ function render(){
 function taskDetail(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;const who=S.residents.find(r=>r.id===t.assignee);
  document.getElementById('detail').innerHTML='<h2>'+t.title+'</h2><p>狀態：'+t.status+' · 進度 '+t.progress+'%'+(who?' · 負責：'+who.name:'')+'</p>'
  +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
+ +(t.resultImage?'<img src="'+t.resultImage+'" style="width:100%;border-radius:10px;margin:6px 0"><a href="'+t.resultImage+'" download="'+t.id+'.jpg" style="display:inline-block;background:#2e7d46;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">下載成果圖</a>':'')
  +((t.comments||[]).length?t.comments.map(c=>'<div style="font-size:15px;padding:8px;background:#16241a;border-radius:10px;margin:6px 0"><b>'+c.who+'</b>：'+c.text+'<br><small style="color:#9db8a4">'+new Date(c.time).toLocaleString('zh-TW')+'</small></div>').join(''):'<p style="color:#9db8a4">還沒有留言，等巡邏派工。</p>');
  document.getElementById('detail').scrollIntoView({behavior:'smooth',block:'nearest'})}
 function detail(r){const mine=S.log.filter(l=>l.who===r.id).slice(-8).reverse();
@@ -151,6 +153,7 @@ export default {
         }
         if (body.status) t.status = body.status;
         if (Number.isFinite(body.progress)) t.progress = Math.max(0, Math.min(100, body.progress));
+        if (body.resultImage !== undefined) t.resultImage = body.resultImage;
         if (body.comment) t.comments.push({ who: body.who || t.assignee || 'xiaomei', text: body.comment, time: new Date().toISOString() });
         if (t.status === 'done') {
           t.progress = 100;
