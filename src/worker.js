@@ -109,7 +109,7 @@ function render(){
   return '<div class="task" onclick="taskDetail(\''+t.id+'\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
   +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
   +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
-  +'<button onclick="delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
+  +'<button onclick="event.stopPropagation();delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
  document.getElementById('log').innerHTML=S.log.slice().reverse().slice(0,60).map(l=>'<div><span class="tag">'+l.action+'</span> '+l.who+' → '+l.target+' '+(l.detail||'')+'<br><small style="color:#9db8a4">'+new Date(l.time).toLocaleString('zh-TW')+'</small></div>').join('');
 }
 function taskDetail(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;const who=S.residents.find(r=>r.id===t.assignee);
