@@ -106,7 +106,7 @@ function render(){
  document.getElementById('residents').innerHTML=S.residents.map(r=>'<span class="tag" style="margin:2px;display:inline-block">'+r.name+' '+r.status+' · '+r.xp+' XP</span>').join('');
  document.getElementById('tasks').innerHTML=S.tasks.length?S.tasks.slice().reverse().map(t=>{
   const who=S.residents.find(r=>r.id===t.assignee);
-  return '<div class="task" onclick="taskDetail(\''+t.id+'\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
+  return '<div class="task" onclick="taskDetail(\\''+t.id+'\\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
   +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
   +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
   +'<button onclick="event.stopPropagation();delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
