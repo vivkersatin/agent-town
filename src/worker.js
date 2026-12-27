@@ -87,18 +87,18 @@ footer{padding:12px 16px;color:#9db8a4;font-size:12px;text-align:center}
 <aside>
 <div class="panel"><h2>📋 任務板</h2>
 <div class="row"><input id="title" placeholder="新任務，例如：寫一篇文案"><button onclick="addTask()">新增</button></div>
-<div id="tasks"></div></div>
+<div class="cf-turnstile" data-sitekey="0x4AAAAAAHEKm_vWlgIxFVpI" style="margin-top:8px"></div><div id="tasks"></div></div>
 <div class="panel" style="margin-top:12px"><h2>🧾 活動日誌</h2><div class="log" id="log"></div></div>
 <div class="panel" style="margin-top:12px" id="detail"><h2>點一位居民看他在幹嘛</h2></div>
 </aside></main>
 <footer>架構改編自 a16z-infra/ai-town（MIT）· 真執行：小妹巡邏派真苦力寫回進度 · GitHub vivkersatin/agent-town</footer>
-<script>window.GOOGLE_CLIENT_ID='__GOOGLE_CLIENT_ID__'</script><script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>window.GOOGLE_CLIENT_ID='__GOOGLE_CLIENT_ID__'</script><script src="https://accounts.google.com/gsi/client" async defer></script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
 let S=null;const pos={};
 const pw=()=>localStorage.getItem('atpw')||'';
 window.onload=()=>{if(window.google&&window.GOOGLE_CLIENT_ID){google.accounts.id.initialize({client_id:window.GOOGLE_CLIENT_ID,callback:(resp)=>{localStorage.setItem('gtoken',resp.credential);document.getElementById('whoami').textContent='已登入，可派任務';load()}});google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_black',text:'signin_with',size:'medium'})}};
 if(localStorage.getItem('gtoken'))document.addEventListener('DOMContentLoaded',()=>{const w=document.getElementById('whoami');if(w)w.textContent='已登入，可派任務'});
-async function api(path,opt){opt=opt||{};opt.headers={'content-type':'application/json','x-admin-password':pw(),'authorization':'Bearer '+(localStorage.getItem('gtoken')||'')};const r=await fetch(path,opt);const d=await r.json();if(!r.ok){alert(d.error||'失敗');throw 0}return d}
+async function api(path,opt){opt=opt||{};opt.headers={'content-type':'application/json','x-admin-password':pw(),'authorization':'Bearer '+(localStorage.getItem('gtoken')||''),'x-turnstile':(document.querySelector('[name="cf-turnstile-response"]')||{}).value||''};const r=await fetch(path,opt);const d=await r.json();if(!r.ok){alert(d.error||'失敗');throw 0}return d}
 async function load(){S=await api('/api/state');render()}
 async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;await api('/api/tasks',{method:'POST',body:JSON.stringify({title:t})});document.getElementById('title').value='';load()}
 async function delTask(id){if(!confirm('刪除這件任務？'))return;await api('/api/tasks/'+id,{method:'DELETE'});load()}
@@ -144,6 +144,10 @@ export default {
       if (url.pathname === '/api/state' && req.method === 'GET') return json(await loadState(env));
       if (url.pathname === '/api/tasks' && req.method === 'POST') {
         if (!(await authed(req, env))) return json({ error: '寫入需要管理密碼' }, 401);
+        if (env.TURNSTILE_SECRET && req.headers.get('x-admin-password') !== env.ADMIN_PASSWORD) {
+          const tv = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: req.headers.get('x-turnstile') || '' }) }).then(r => r.json()).catch(() => ({ success: false }));
+          if (!tv.success) return json({ error: '請先完成人機驗證' }, 403);
+        }
         const { title } = await req.json();
         let s = await loadState(env);
         s = createTask(s, title);
