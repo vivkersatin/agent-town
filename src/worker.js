@@ -39,8 +39,19 @@ async function saveState(env, s) {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 }
-function authed(req, env) {
-  return env.ADMIN_PASSWORD && req.headers.get('x-admin-password') === env.ADMIN_PASSWORD;
+async function authed(req, env) {
+  if (env.ADMIN_PASSWORD && req.headers.get('x-admin-password') === env.ADMIN_PASSWORD) return true;
+  const auth = req.headers.get('authorization') || '';
+  if (!auth.startsWith('Bearer ')) return false;
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(auth.slice(7)));
+    if (!r.ok) return false;
+    const info = await r.json();
+    if (env.GOOGLE_CLIENT_ID && info.aud !== env.GOOGLE_CLIENT_ID) return false;
+    if (info.email_verified !== 'true' && info.email_verified !== true) return false;
+    const allow = (env.ALLOWED_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    return allow.includes(String(info.email || '').toLowerCase());
+  } catch { return false; }
 }
 
 const PAGE = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
@@ -69,9 +80,8 @@ button{background:#2e7d46;cursor:pointer;border:0}
 .tag{font-size:11px;background:#ffffff22;border-radius:6px;padding:1px 6px}
 footer{padding:12px 16px;color:#9db8a4;font-size:12px;text-align:center}
 </style></head><body>
-<header><h1>🏘️ Agent 小鎮</h1><span class="sub">苦力居民認領任務中 · 公開看，寫入要密碼</span>
-<span style="flex:1"></span><input id="pw" type="password" placeholder="管理密碼" style="width:130px">
-<button onclick="savePw()">登入</button></header>
+<header><h1>🏘️ Agent 小鎮</h1><span class="sub">苦力居民認領任務中 · 公開看，派任務要 Google 登入核准</span>
+<span style="flex:1"></span><span id="gbtn"></span><span id="whoami" class="sub"></span></header>
 <main>
 <section><div id="map"></div><div class="panel" style="margin-top:12px"><h2>居民</h2><div id="residents"></div></div></section>
 <aside>
@@ -82,12 +92,13 @@ footer{padding:12px 16px;color:#9db8a4;font-size:12px;text-align:center}
 <div class="panel" style="margin-top:12px" id="detail"><h2>點一位居民看他在幹嘛</h2></div>
 </aside></main>
 <footer>架構改編自 a16z-infra/ai-town（MIT）· 真執行：小妹巡邏派真苦力寫回進度 · GitHub vivkersatin/agent-town</footer>
+<script>window.GOOGLE_CLIENT_ID='__GOOGLE_CLIENT_ID__'</script><script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
 let S=null;const pos={};
 const pw=()=>localStorage.getItem('atpw')||'';
-document.getElementById('pw').value=pw();
-function savePw(){localStorage.setItem('atpw',document.getElementById('pw').value);alert('密碼已存這台裝置')}
-async function api(path,opt){opt=opt||{};opt.headers={'content-type':'application/json','x-admin-password':pw()};const r=await fetch(path,opt);const d=await r.json();if(!r.ok){alert(d.error||'失敗');throw 0}return d}
+window.onload=()=>{if(window.google&&window.GOOGLE_CLIENT_ID){google.accounts.id.initialize({client_id:window.GOOGLE_CLIENT_ID,callback:(resp)=>{localStorage.setItem('gtoken',resp.credential);document.getElementById('whoami').textContent='已登入，可派任務';load()}});google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_black',text:'signin_with',size:'medium'})}};
+if(localStorage.getItem('gtoken'))document.addEventListener('DOMContentLoaded',()=>{const w=document.getElementById('whoami');if(w)w.textContent='已登入，可派任務'});
+async function api(path,opt){opt=opt||{};opt.headers={'content-type':'application/json','x-admin-password':pw(),'authorization':'Bearer '+(localStorage.getItem('gtoken')||'')};const r=await fetch(path,opt);const d=await r.json();if(!r.ok){alert(d.error||'失敗');throw 0}return d}
 async function load(){S=await api('/api/state');render()}
 async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;await api('/api/tasks',{method:'POST',body:JSON.stringify({title:t})});document.getElementById('title').value='';load()}
 async function delTask(id){if(!confirm('刪除這件任務？'))return;await api('/api/tasks/'+id,{method:'DELETE'});load()}
@@ -129,10 +140,10 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
-      if (url.pathname === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (url.pathname === '/') return new Response(PAGE.replace('__GOOGLE_CLIENT_ID__', env.GOOGLE_CLIENT_ID || ''), { headers: { 'content-type': 'text/html; charset=utf-8' } });
       if (url.pathname === '/api/state' && req.method === 'GET') return json(await loadState(env));
       if (url.pathname === '/api/tasks' && req.method === 'POST') {
-        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        if (!(await authed(req, env))) return json({ error: '寫入需要管理密碼' }, 401);
         const { title } = await req.json();
         let s = await loadState(env);
         s = createTask(s, title);
@@ -141,7 +152,7 @@ export default {
       }
       const m = url.pathname.match(/^\/api\/tasks\/(.+)$/);
       if (m && req.method === 'PATCH') {
-        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        if (!(await authed(req, env))) return json({ error: '寫入需要管理密碼' }, 401);
         const body = await req.json();
         const s = await loadState(env);
         const t = s.tasks.find((x) => x.id === m[1]);
@@ -171,7 +182,7 @@ export default {
       }
 
       if (m && req.method === 'DELETE') {
-        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        if (!(await authed(req, env))) return json({ error: '寫入需要管理密碼' }, 401);
         const s = await loadState(env);
         const t = s.tasks.find((x) => x.id === m[1]);
         if (t && t.assignee) {
