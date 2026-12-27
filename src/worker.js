@@ -63,7 +63,7 @@ main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px;max-widt
 input,button{font-size:15px;padding:10px;border-radius:10px;border:1px solid #3c5a45;background:#16241a;color:#eee;min-height:44px}
 button{background:#2e7d46;cursor:pointer;border:0}
 .row{display:flex;gap:8px}.row input{flex:1;min-width:0}
-.task{background:#2b4232;border-radius:12px;padding:10px;margin:8px 0}
+.task{background:#2b4232;border-radius:12px;padding:10px;margin:8px 0;cursor:pointer}.task:hover{outline:2px solid #7ec850}
 .bar{height:8px;background:#16241a;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#7ec850}
 .log{font-size:13px;max-height:300px;overflow:auto}.log div{padding:5px 0;border-bottom:1px solid #ffffff14}
 .tag{font-size:11px;background:#ffffff22;border-radius:6px;padding:1px 6px}
@@ -106,12 +106,17 @@ function render(){
  document.getElementById('residents').innerHTML=S.residents.map(r=>'<span class="tag" style="margin:2px;display:inline-block">'+r.name+' '+r.status+' · '+r.xp+' XP</span>').join('');
  document.getElementById('tasks').innerHTML=S.tasks.length?S.tasks.slice().reverse().map(t=>{
   const who=S.residents.find(r=>r.id===t.assignee);
-  return '<div class="task"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
+  return '<div class="task" onclick="taskDetail(\''+t.id+'\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
   +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
   +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
   +'<button onclick="delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
  document.getElementById('log').innerHTML=S.log.slice().reverse().slice(0,60).map(l=>'<div><span class="tag">'+l.action+'</span> '+l.who+' → '+l.target+' '+(l.detail||'')+'<br><small style="color:#9db8a4">'+new Date(l.time).toLocaleString('zh-TW')+'</small></div>').join('');
 }
+function taskDetail(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;const who=S.residents.find(r=>r.id===t.assignee);
+ document.getElementById('detail').innerHTML='<h2>'+t.title+'</h2><p>狀態：'+t.status+' · 進度 '+t.progress+'%'+(who?' · 負責：'+who.name:'')+'</p>'
+ +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
+ +((t.comments||[]).length?t.comments.map(c=>'<div style="font-size:15px;padding:8px;background:#16241a;border-radius:10px;margin:6px 0"><b>'+c.who+'</b>：'+c.text+'<br><small style="color:#9db8a4">'+new Date(c.time).toLocaleString('zh-TW')+'</small></div>').join(''):'<p style="color:#9db8a4">還沒有留言，等巡邏派工。</p>');
+ document.getElementById('detail').scrollIntoView({behavior:'smooth',block:'nearest'})}
 function detail(r){const mine=S.log.filter(l=>l.who===r.id).slice(-8).reverse();
  document.getElementById('detail').innerHTML='<h2>'+r.name+'（'+(r.label||r.role)+'）</h2><p>狀態：'+r.status+' · '+r.xp+' XP<br>想法：'+thought(r)+'</p>'
  +mine.map(l=>'<div style="font-size:13px;padding:4px 0;border-bottom:1px solid #ffffff14">'+l.action+' '+l.target+' '+(l.detail||'')+'</div>').join('')}
