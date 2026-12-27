@@ -37,7 +37,7 @@ async function saveState(env, s) {
     .bind(JSON.stringify(s), Date.now()).run();
 }
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
 }
 async function authed(req, env) {
   if (env.ADMIN_PASSWORD && req.headers.get('x-admin-password') === env.ADMIN_PASSWORD) return true;
