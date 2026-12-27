@@ -1,5 +1,5 @@
 // Agent Town Worker: public read, password-protected write. State in D1 (single JSON row).
-import { createState, createTask, tick } from './town-engine.js';
+import { createState, createTask } from './town-engine.js';
 
 const RESIDENTS = [
   { id: 'xiaomei', name: '小妹', role: 'engineer', label: '總經理', color: '#e74c3c' },
@@ -22,10 +22,7 @@ async function loadState(env) {
     return decorate(s);
   }
   let s = JSON.parse(row.json);
-  if (Date.now() - row.updated_at > 20000) {
-    s = tick(s);
-    await saveState(env, s);
-  }
+  // 真執行模式：不再模擬 tick，進度由小妹派真苦力後寫回。
   return decorate(s);
 }
 function decorate(s) {
@@ -84,7 +81,7 @@ footer{padding:12px 16px;color:#9db8a4;font-size:12px;text-align:center}
 <div class="panel" style="margin-top:12px"><h2>🧾 活動日誌</h2><div class="log" id="log"></div></div>
 <div class="panel" style="margin-top:12px" id="detail"><h2>點一位居民看他在幹嘛</h2></div>
 </aside></main>
-<footer>架構改編自 a16z-infra/ai-town（MIT）· 居民決策為規則式 · GitHub vivkersatin/agent-town</footer>
+<footer>架構改編自 a16z-infra/ai-town（MIT）· 真執行：小妹巡邏派真苦力寫回進度 · GitHub vivkersatin/agent-town</footer>
 <script>
 let S=null;const pos={};
 const pw=()=>localStorage.getItem('atpw')||'';
@@ -131,11 +128,40 @@ export default {
         if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
         const { title } = await req.json();
         let s = await loadState(env);
-        s = tick(createTask(s, title));
+        s = createTask(s, title);
         await saveState(env, s);
         return json(decorate(s));
       }
       const m = url.pathname.match(/^\/api\/tasks\/(.+)$/);
+      if (m && req.method === 'PATCH') {
+        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        const body = await req.json();
+        const s = await loadState(env);
+        const t = s.tasks.find((x) => x.id === m[1]);
+        if (!t) return json({ error: '找不到任務' }, 404);
+        if (body.assignee !== undefined) {
+          t.assignee = body.assignee;
+          const r = s.residents.find((x) => x.id === body.assignee);
+          if (r) r.status = 'busy';
+        }
+        if (body.status) t.status = body.status;
+        if (Number.isFinite(body.progress)) t.progress = Math.max(0, Math.min(100, body.progress));
+        if (body.comment) t.comments.push({ who: body.who || t.assignee || 'xiaomei', text: body.comment, time: new Date().toISOString() });
+        if (t.status === 'done') {
+          t.progress = 100;
+          const r = s.residents.find((x) => x.id === t.assignee);
+          if (r) { r.status = 'resting'; r.xp += 10; }
+        }
+        if (t.status === 'returned' || t.status === 'open') {
+          const r = s.residents.find((x) => x.id === t.assignee);
+          if (r) r.status = 'idle';
+          if (t.status === 'open') t.assignee = null;
+        }
+        s.log.push({ who: body.who || t.assignee || 'xiaomei', action: body.action || 'update', target: t.id, time: new Date().toISOString(), detail: body.comment || t.status });
+        await saveState(env, s);
+        return json(decorate(s));
+      }
+
       if (m && req.method === 'DELETE') {
         if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
         const s = await loadState(env);
