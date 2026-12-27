@@ -1,0 +1,11 @@
+name = "agent-town"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# D1 database binding (create with: wrangler d1 create agent-town)
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "agent-town"
+# database_id = "<filled after creation>"
+
+# Secrets (never commit): wrangler secret put ADMIN_PASSWORD
