@@ -136,11 +136,27 @@ function detail(r){const mine=S.log.filter(l=>l.who===r.id).slice(-8).reverse();
 load();setInterval(load,15000);
 </script></body></html>`;
 
+
+const PANEL = `<div id="taskpanel" style="position:fixed;left:12px;bottom:12px;z-index:9999;background:rgba(20,24,32,.92);color:#fff;border-radius:14px;padding:12px;max-width:min(92vw,360px);font-family:system-ui">
+<div style="font-weight:700;margin-bottom:8px">📋 派任務給苦力</div>
+<div id="gbtn"></div><div id="whoami" style="font-size:12px;opacity:.8;margin:4px 0"></div>
+<div style="display:flex;gap:6px"><input id="title" placeholder="新任務，例如：寫一篇文案" style="flex:1;padding:9px;border-radius:8px;border:0"><button onclick="addTask()" style="padding:9px 14px;border-radius:8px;border:0;background:#e74c3c;color:#fff;font-weight:700">新增</button></div>
+<div class="cf-turnstile" data-sitekey="__SITEKEY__" style="margin-top:8px"></div>
+<div id="taskmsg" style="font-size:12px;margin-top:6px"></div></div>
+<script>window.GOOGLE_CLIENT_ID='__GOOGLE_CLIENT_ID__'</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script>
+window.onload=()=>{if(window.google&&window.GOOGLE_CLIENT_ID){google.accounts.id.initialize({client_id:window.GOOGLE_CLIENT_ID,callback:r=>{localStorage.setItem('gtoken',r.credential);document.getElementById('whoami').textContent='已登入，可派任務'}});google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_black',text:'signin_with',size:'medium'})}};
+async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;const r=await fetch('/api/tasks',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+(localStorage.getItem('gtoken')||''),'x-turnstile':(document.querySelector('[name="cf-turnstile-response"]')||{}).value||''},body:JSON.stringify({title:t})});const d=await r.json().catch(()=>({}));document.getElementById('taskmsg').textContent=r.ok?'已派！苦力巡邏會接手':'失敗：'+(d.error||r.status);if(r.ok)document.getElementById('title').value=''}
+</script>`;
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
-      if (url.pathname === '/') return new Response(PAGE.replace('__GOOGLE_CLIENT_ID__', env.GOOGLE_CLIENT_ID || ''), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (url.pathname === '/') { const h = await fetch('https://agent-town-3d.vivkersatin.workers.dev/').then(r => r.text()).catch(() => PAGE); const body = h.replace('</body>', PANEL.replace('__SITEKEY__', '0x4AAAAAAHEKm_vWlgIxFVpI').replace('__GOOGLE_CLIENT_ID__', env.GOOGLE_CLIENT_ID || '') + '</body>'); return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } }); }
+      if (url.pathname === '/classic') return new Response(PAGE.replace('__GOOGLE_CLIENT_ID__', env.GOOGLE_CLIENT_ID || ''), { headers: { 'content-type': 'text/html; charset=utf-8' } });
       if (url.pathname === '/api/state' && req.method === 'GET') return json(await loadState(env));
       if (url.pathname === '/api/tasks' && req.method === 'POST') {
         if (!(await authed(req, env))) return json({ error: '寫入需要管理密碼' }, 401);
