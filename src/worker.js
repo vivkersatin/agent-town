@@ -1,8 +1,157 @@
-// Agent Town placeholder worker. Production town code lands after Space gameplay verification.
+// Agent Town Worker: public read, password-protected write. State in D1 (single JSON row).
+import { createState, createTask, tick } from './town-engine.js';
+
+const RESIDENTS = [
+  { id: 'xiaomei', name: '小妹', role: 'engineer', label: '總經理', color: '#e74c3c' },
+  { id: 'chatgpt', name: 'ChatGPT', role: 'designer', label: '生圖', color: '#10a37f' },
+  { id: 'gemini', name: 'Gemini', role: 'writer', label: '分類', color: '#4285f4' },
+  { id: 'claude', name: 'Claude', role: 'engineer', label: '寫程式', color: '#d97757' },
+  { id: 'deepseek', name: 'DeepSeek', role: 'writer', label: '文案', color: '#4d6bfe' },
+  { id: 'qwen', name: 'Qwen', role: 'writer', label: '中文', color: '#7c3aed' },
+  { id: 'cloudflare', name: 'Cloudflare', role: 'engineer', label: '快題', color: '#f6821f' },
+  { id: 'groq', name: 'Groq', role: 'engineer', label: '快題', color: '#f55036' },
+  { id: 'e2', name: 'Oracle E2', role: 'engineer', label: '常駐', color: '#c74634' },
+];
+
+async function loadState(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS town_state (id INTEGER PRIMARY KEY, json TEXT, updated_at INTEGER)').run();
+  const row = await env.DB.prepare('SELECT json, updated_at FROM town_state WHERE id=1').first();
+  if (!row) {
+    const s = createState(RESIDENTS);
+    await saveState(env, s);
+    return decorate(s);
+  }
+  let s = JSON.parse(row.json);
+  if (Date.now() - row.updated_at > 20000) {
+    s = tick(s);
+    await saveState(env, s);
+  }
+  return decorate(s);
+}
+function decorate(s) {
+  for (const r of s.residents) {
+    const meta = RESIDENTS.find((x) => x.id === r.id);
+    if (meta) { r.color = meta.color; r.label = meta.label; }
+  }
+  return s;
+}
+async function saveState(env, s) {
+  await env.DB.prepare('INSERT INTO town_state (id,json,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at')
+    .bind(JSON.stringify(s), Date.now()).run();
+}
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
+function authed(req, env) {
+  return env.ADMIN_PASSWORD && req.headers.get('x-admin-password') === env.ADMIN_PASSWORD;
+}
+
+const PAGE = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agent 小鎮</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans TC",sans-serif;background:#1a2b1e;color:#eee}
+header{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#14231a}
+h1{font-size:20px;margin:0}.sub{color:#9db8a4;font-size:13px}
+main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px;max-width:1400px;margin:auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+#map{position:relative;height:min(62vh,560px);min-height:380px;border-radius:16px;overflow:hidden;background:linear-gradient(#7ec850 0 70%,#5da33e 70%);border:2px solid #2e4a35}
+.road{position:absolute;background:#d9c9a3}.house{position:absolute;border-radius:8px;padding:4px 8px;font-size:12px;color:#222;background:#fff8}
+.res{position:absolute;transform:translate(-50%,-100%);text-align:center;cursor:pointer;transition:left 2.4s linear,top 2.4s linear;min-width:44px;min-height:44px}
+.dot{width:30px;height:30px;border-radius:50%;margin:auto;border:3px solid #fff;box-shadow:0 2px 6px #0006;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;text-shadow:0 1px 2px #000}
+.bob{animation:bob .5s infinite alternate}@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+.nm{font-size:11px;background:#000a;border-radius:8px;padding:1px 6px;white-space:nowrap}
+.bubble{font-size:11px;background:#fff;color:#222;border-radius:10px;padding:2px 7px;max-width:130px;margin:0 auto 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel{background:#223528;border-radius:16px;padding:14px}.panel h2{font-size:16px;margin:0 0 10px}
+input,button{font-size:15px;padding:10px;border-radius:10px;border:1px solid #3c5a45;background:#16241a;color:#eee;min-height:44px}
+button{background:#2e7d46;cursor:pointer;border:0}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0}
+.task{background:#2b4232;border-radius:12px;padding:10px;margin:8px 0}
+.bar{height:8px;background:#16241a;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#7ec850}
+.log{font-size:13px;max-height:300px;overflow:auto}.log div{padding:5px 0;border-bottom:1px solid #ffffff14}
+.tag{font-size:11px;background:#ffffff22;border-radius:6px;padding:1px 6px}
+footer{padding:12px 16px;color:#9db8a4;font-size:12px;text-align:center}
+</style></head><body>
+<header><h1>🏘️ Agent 小鎮</h1><span class="sub">苦力居民認領任務中 · 公開看，寫入要密碼</span>
+<span style="flex:1"></span><input id="pw" type="password" placeholder="管理密碼" style="width:130px">
+<button onclick="savePw()">登入</button></header>
+<main>
+<section><div id="map"></div><div class="panel" style="margin-top:12px"><h2>居民</h2><div id="residents"></div></div></section>
+<aside>
+<div class="panel"><h2>📋 任務板</h2>
+<div class="row"><input id="title" placeholder="新任務，例如：寫一篇文案"><button onclick="addTask()">新增</button></div>
+<div id="tasks"></div></div>
+<div class="panel" style="margin-top:12px"><h2>🧾 活動日誌</h2><div class="log" id="log"></div></div>
+<div class="panel" style="margin-top:12px" id="detail"><h2>點一位居民看他在幹嘛</h2></div>
+</aside></main>
+<footer>架構改編自 a16z-infra/ai-town（MIT）· 居民決策為規則式 · GitHub vivkersatin/agent-town</footer>
+<script>
+let S=null;const pos={};
+const pw=()=>localStorage.getItem('atpw')||'';
+document.getElementById('pw').value=pw();
+function savePw(){localStorage.setItem('atpw',document.getElementById('pw').value);alert('密碼已存這台裝置')}
+async function api(path,opt){opt=opt||{};opt.headers={'content-type':'application/json','x-admin-password':pw()};const r=await fetch(path,opt);const d=await r.json();if(!r.ok){alert(d.error||'失敗');throw 0}return d}
+async function load(){S=await api('/api/state');render()}
+async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;await api('/api/tasks',{method:'POST',body:JSON.stringify({title:t})});document.getElementById('title').value='';load()}
+async function delTask(id){if(!confirm('刪除這件任務？'))return;await api('/api/tasks/'+id,{method:'DELETE'});load()}
+function thought(r){const t=S.tasks.find(x=>x.assignee===r.id&&x.status==='claimed');if(t)return '做：'+t.title;if(r.status==='resting')return '休息一下';return '等任務…'}
+function render(){
+ const map=document.getElementById('map');
+ map.innerHTML='<div class="road" style="left:0;right:0;top:52%;height:34px"></div><div class="road" style="top:0;bottom:0;left:46%;width:34px"></div>'
+ +[['文案館',6,10],['程式坊',74,10],['生圖館',6,78],['公告欄',74,78],['休息角',42,6]].map(h=>'<div class="house" style="left:'+h[1]+'%;top:'+h[2]+'%">'+h[0]+'</div>').join('');
+ S.residents.forEach((r,i)=>{if(!pos[r.id])pos[r.id]=[15+(i%3)*30,25+Math.floor(i/3)*25];
+  const el=document.createElement('div');el.className='res';el.style.left=pos[r.id][0]+'%';el.style.top=pos[r.id][1]+'%';
+  el.innerHTML='<div class="bubble">'+thought(r)+'</div><div class="dot '+(r.status==='busy'?'bob':'')+'" style="background:'+(r.color||'#888')+'">'+r.name[0]+'</div><div class="nm">'+r.name+' · '+(r.label||r.role)+'</div>';
+  el.onclick=()=>detail(r);map.appendChild(el);
+  pos[r.id]=[12+Math.random()*76,18+Math.random()*68];
+  requestAnimationFrame(()=>{el.style.left=pos[r.id][0]+'%';el.style.top=pos[r.id][1]+'%'});
+ });
+ document.getElementById('residents').innerHTML=S.residents.map(r=>'<span class="tag" style="margin:2px;display:inline-block">'+r.name+' '+r.status+' · '+r.xp+' XP</span>').join('');
+ document.getElementById('tasks').innerHTML=S.tasks.length?S.tasks.slice().reverse().map(t=>{
+  const who=S.residents.find(r=>r.id===t.assignee);
+  return '<div class="task"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
+  +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
+  +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
+  +'<button onclick="delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
+ document.getElementById('log').innerHTML=S.log.slice().reverse().slice(0,60).map(l=>'<div><span class="tag">'+l.action+'</span> '+l.who+' → '+l.target+' '+(l.detail||'')+'<br><small style="color:#9db8a4">'+new Date(l.time).toLocaleString('zh-TW')+'</small></div>').join('');
+}
+function detail(r){const mine=S.log.filter(l=>l.who===r.id).slice(-8).reverse();
+ document.getElementById('detail').innerHTML='<h2>'+r.name+'（'+(r.label||r.role)+'）</h2><p>狀態：'+r.status+' · '+r.xp+' XP<br>想法：'+thought(r)+'</p>'
+ +mine.map(l=>'<div style="font-size:13px;padding:4px 0;border-bottom:1px solid #ffffff14">'+l.action+' '+l.target+' '+(l.detail||'')+'</div>').join('')}
+load();setInterval(load,15000);
+</script></body></html>`;
+
 export default {
-  async fetch() {
-    return new Response(JSON.stringify({ ok: true, app: "agent-town", status: "scaffold" }), {
-      headers: { "content-type": "application/json" },
-    });
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    try {
+      if (url.pathname === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+      if (url.pathname === '/api/state' && req.method === 'GET') return json(await loadState(env));
+      if (url.pathname === '/api/tasks' && req.method === 'POST') {
+        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        const { title } = await req.json();
+        let s = await loadState(env);
+        s = tick(createTask(s, title));
+        await saveState(env, s);
+        return json(decorate(s));
+      }
+      const m = url.pathname.match(/^\/api\/tasks\/(.+)$/);
+      if (m && req.method === 'DELETE') {
+        if (!authed(req, env)) return json({ error: '寫入需要管理密碼' }, 401);
+        const s = await loadState(env);
+        const t = s.tasks.find((x) => x.id === m[1]);
+        if (t && t.assignee) {
+          const r = s.residents.find((x) => x.id === t.assignee);
+          if (r) r.status = 'idle';
+        }
+        s.tasks = s.tasks.filter((x) => x.id !== m[1]);
+        s.log.push({ who: 'owner', action: 'delete', target: m[1], time: new Date().toISOString(), detail: t ? t.title : '' });
+        await saveState(env, s);
+        return json(decorate(s));
+      }
+      return json({ error: 'not found' }, 404);
+    } catch (e) {
+      return json({ error: String((e && e.message) || e) }, 500);
+    }
   },
 };
