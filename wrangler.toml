@@ -7,4 +7,7 @@ binding = "DB"
 database_name = "agent-town-db"
 database_id = "b5bda3f8-c3dc-4361-9ddb-b9a46dd15f1b"
 
-# Secret (never commit): ADMIN_PASSWORD set via wrangler secret / dashboard
+[vars]
+GOOGLE_CLIENT_ID = "1010932976271-ci86uj5m6sbsdh9bkp7850g5583htu9o.apps.googleusercontent.com"
+
+# Secrets (never commit): ADMIN_PASSWORD, ALLOWED_EMAILS set via dashboard/deploy script
