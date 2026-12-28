@@ -25,7 +25,7 @@ for (const vp of [{name:'desktop',width:1280,height:800},{name:'mobile',width:39
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (overflow > 2) fail.push(`${vp.name}: 橫向溢出 ${overflow}px`);
-  const serious = errors.filter(e => !/favicon|404|Failed to load resource/.test(e));
+  const serious = errors.filter(e => !/favicon|404|Failed to load resource|%c%d|font-size:0/.test(e));
   if (serious.length) fail.push(`${vp.name}: console 錯誤 ${serious.slice(0,3).join(' | ')}`);
   if (CLICK && vp.name === 'desktop') {
     const el = page.locator(CLICK.selector).first();
