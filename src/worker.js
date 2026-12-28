@@ -148,7 +148,7 @@ const PANEL = `<div id="taskpanel" style="position:fixed;left:12px;bottom:12px;z
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
 window.onload=()=>{if(window.google&&window.GOOGLE_CLIENT_ID){google.accounts.id.initialize({client_id:window.GOOGLE_CLIENT_ID,callback:r=>{localStorage.setItem('gtoken',r.credential);document.getElementById('whoami').textContent='已登入，可派任務'}});google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_black',text:'signin_with',size:'medium'})}};
-async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;const r=await fetch('/api/tasks',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+(localStorage.getItem('gtoken')||''),'x-turnstile':(document.querySelector('[name="cf-turnstile-response"]')||{}).value||''},body:JSON.stringify({title:t})});const d=await r.json().catch(()=>({}));document.getElementById('taskmsg').textContent=r.ok?'已派！苦力巡邏會接手':'失敗：'+(d.error||r.status);if(r.ok)document.getElementById('title').value=''}
+async function addTask(){const t=document.getElementById('title').value.trim();if(!t)return;const r=await fetch('/api/tasks',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+(localStorage.getItem('gtoken')||''),'x-turnstile':(document.querySelector('[name="cf-turnstile-response"]')||{}).value||''},body:JSON.stringify({title:t})});const d=await r.json().catch(()=>({}));document.getElementById('taskmsg').textContent=r.ok?'已派！苦力巡邏會接手':'失敗：'+(d.error||r.status)+'（驗證已刷新，再按一次新增）';if(r.ok)document.getElementById('title').value='';if(window.turnstile)turnstile.reset()}
 </script>`;
 
 export default {
