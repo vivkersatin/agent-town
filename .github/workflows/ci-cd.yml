@@ -17,7 +17,7 @@ jobs:
           node-version: 22
       - name: Syntax check
         run: |
-          for f in $(find src -name '*.js' 2>/dev/null); do node --check "$f"; done
+          for f in $(find src -name '*.js'); do node --check "$f"; done
       - name: Tests
         run: npm test --if-present
   deploy:
@@ -36,4 +36,13 @@ jobs:
       - name: 部署後內容驗證
         run: |
           sleep 15
-          curl -sf https://agent-town.vivkersatin.dpdns.org/api/state | grep -q residents
+          curl -sf https://agent-town.vivkersatin.dpdns.org/api/state | grep -q "residents"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 上線後複查 (Playwright smoke)
+        run: |
+          npm init -y >/dev/null
+          npm i playwright --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node tests/smoke.mjs
