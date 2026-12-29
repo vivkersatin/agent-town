@@ -115,13 +115,18 @@ function render(){
   requestAnimationFrame(()=>{el.style.left=pos[r.id][0]+'%';el.style.top=pos[r.id][1]+'%'});
  });
  document.getElementById('residents').innerHTML=S.residents.map(r=>'<span class="tag" style="margin:2px;display:inline-block">'+r.name+' '+r.status+' · '+r.xp+' XP</span>').join('');
- document.getElementById('tasks').innerHTML=S.tasks.length?S.tasks.slice().reverse().map(t=>{
+ const cutoff=Date.now()-864e5;const lt=t=>Math.max(0,...(t.comments||[]).map(c=>Date.parse(c.time)||0));
+ const vis=S.tasks.filter(t=>t.status!=='done'&&t.status!=='returned'||lt(t)>=cutoff);
+ const doneVis=vis.filter(t=>t.status==='done'||t.status==='returned').sort((a,b)=>lt(b)-lt(a)).slice(0,10);
+ const keep=new Set(vis.filter(t=>t.status!=='done'&&t.status!=='returned').concat(doneVis).map(t=>t.id));
+ const showTasks=S.tasks.filter(t=>keep.has(t.id));
+ document.getElementById('tasks').innerHTML=showTasks.length?showTasks.slice().reverse().map(t=>{
   const who=S.residents.find(r=>r.id===t.assignee);
   return '<div class="task" onclick="taskDetail(\\''+t.id+'\\')"><b>'+t.title+'</b> <span class="tag">'+t.status+'</span>'+(who?' <span class="tag">'+who.name+'</span>':'')
   +'<div class="bar" style="margin:8px 0"><i style="width:'+t.progress+'%"></i></div>'
   +(t.resultImage?'<img src="'+t.resultImage+'" style="width:100%;border-radius:10px;margin:6px 0"><a href="'+t.resultImage+'" download="'+t.id+'.jpg" onclick="event.stopPropagation()" style="display:inline-block;background:#2e7d46;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;margin:4px 0">下載成果圖</a>':'')
   +(t.comments||[]).map(c=>'<div style="font-size:13px;color:#cfe3d4">'+c.who+'：'+c.text+'</div>').join('')
-  +'<button onclick="event.stopPropagation();delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">還沒有任務，新增第一件吧。</p>';
+  +'<button onclick="event.stopPropagation();delTask(\\''+t.id+'\\')" style="background:#8a3434;padding:6px 12px;min-height:36px">刪除</button></div>'}).join(''):'<p style="color:#9db8a4">最近 24 小時沒有任務。</p>';
  document.getElementById('log').innerHTML=S.log.slice().reverse().slice(0,60).map(l=>'<div><span class="tag">'+l.action+'</span> '+l.who+' → '+l.target+' '+(l.detail||'')+'<br><small style="color:#9db8a4">'+new Date(l.time).toLocaleString('zh-TW')+'</small></div>').join('');
 }
 function taskDetail(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;const who=S.residents.find(r=>r.id===t.assignee);
