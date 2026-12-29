@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --check src/worker.js && node src/activity-feed.test.js && echo ok"
+    "test": "node --check src/worker.js && node src/activity-feed.test.js && node src/resident-status.test.js && echo ok"
   }
 }
